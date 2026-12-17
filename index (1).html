@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy Vector - Ubah Gambar ke SVG</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1a1d23;--muted:#667085;--line:#e4e7ec;--accent:#4f46e5;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b22;--text:#eceef2;--muted:#98a2b3;--line:#2a2f3a;--accent:#818cf8;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);padding:24px 16px}
+main{max-width:960px;margin:0 auto}
+h1{font-size:1.5rem;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:28px;text-align:center;cursor:pointer;color:var(--muted)}
+.drop.over{border-color:var(--accent)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+label{font-size:.85rem;color:var(--muted);display:block}
+select,input[type=range]{width:100%;margin-top:4px}
+select{padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.box{border:1px solid var(--line);border-radius:10px;min-height:220px;display:flex;align-items:center;justify-content:center;padding:8px;overflow:auto;background:repeating-conic-gradient(#8881 0 25%,transparent 0 50%) 0 0/16px 16px}
+.box img,.box svg{max-width:100%;height:auto}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+button{padding:10px 16px;border-radius:8px;border:0;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+button.alt{background:transparent;color:var(--text);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:not-allowed}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Easy Vector</h1>
+  <p class="sub">Ubah PNG/JPG menjadi SVG langsung di browser. Gambar tidak diunggah ke server.</p>
+
+  <div class="card">
+    <div class="drop" id="drop">Klik atau seret gambar ke sini (PNG / JPG / WEBP)</div>
+    <input type="file" id="file" accept="image/*" hidden>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div><label>Preset</label>
+        <select id="preset">
+          <option value="default">Default (seimbang)</option>
+          <option value="posterized2">Posterized (flat color)</option>
+          <option value="detailed">Detailed (banyak detail)</option>
+          <option value="curvy">Curvy (halus)</option>
+          <option value="sharp">Sharp (tajam)</option>
+          <option value="grayscale">Grayscale</option>
+          <option value="randomsampling2">Random sampling</option>
+        </select></div>
+      <div><label>Jumlah warna: <b id="cv">16</b></label><input type="range" id="colors" min="2" max="64" value="16"></div>
+      <div><label>Hapus noise: <b id="nv">8</b></label><input type="range" id="noise" min="0" max="40" value="8"></div>
+      <div><label>Blur: <b id="bv">0</b></label><input type="range" id="blur" min="0" max="5" value="0"></div>
+    </div>
+    <div class="btns">
+      <button id="go" disabled>Convert ke SVG</button>
+      <button class="alt" id="dl" disabled>Download SVG</button>
+    </div>
+    <small id="status"></small>
+  </div>
+
+  <div class="out">
+    <div><label>Asli</label><div class="box" id="orig">Belum ada gambar</div></div>
+    <div><label>Hasil vector</label><div class="box" id="res">Belum ada hasil</div></div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/imagetracerjs@1.2.6/imagetracer_v1.2.6.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let imgURL = null, svgText = "";
+
+function setFile(f){
+  if(!f || !f.type.startsWith("image/")) return;
+  if(imgURL) URL.revokeObjectURL(imgURL);
+  imgURL = URL.createObjectURL(f);
+  $("orig").innerHTML = '<img alt="asli" src="'+imgURL+'">';
+  $("go").disabled = false;
+  $("status").textContent = f.name;
+}
+$("drop").onclick = () => $("file").click();
+$("file").onchange = e => setFile(e.target.files[0]);
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); setFile(e.dataTransfer.files[0]); };
+
+[["colors","cv"],["noise","nv"],["blur","bv"]].forEach(([a,b]) => $(a).oninput = () => $(b).textContent = $(a).value);
+
+$("go").onclick = () => {
+  if(typeof ImageTracer === "undefined"){ $("status").textContent = "Library tracer gagal dimuat. Cek koneksi internet."; return; }
+  $("status").textContent = "Memproses...";
+  $("go").disabled = true;
+  // beri waktu browser menampilkan status sebelum proses berat
+  setTimeout(() => {
+    try{
+      const opts = { ...ImageTracer.optionpresets[$("preset").value],
+        numberofcolors:+$("colors").value, pathomit:+$("noise").value, blurradius:+$("blur").value,
+        viewbox:true };
+      ImageTracer.imageToSVG(imgURL, svg => {
+        svgText = svg;
+        $("res").innerHTML = svg;
+        $("dl").disabled = false;
+        $("go").disabled = false;
+        $("status").textContent = "Selesai. Ukuran SVG: " + Math.round(svg.length/1024) + " KB";
+      }, opts);
+    }catch(err){
+      $("status").textContent = "Gagal: " + err.message;
+      $("go").disabled = false;
+    }
+  }, 30);
+};
+
+$("dl").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([svgText], {type:"image/svg+xml"}));
+  a.download = "easy-vector.svg";
+  a.click();
+};
+</script>
+</body>
+</html>
